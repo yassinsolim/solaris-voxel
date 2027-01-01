@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Solaris Voxel</title>
+    <meta name="description" content="A destructible voxel sandbox, ray traced in the browser. Rockets, charges and a plasma cutter against four miniature worlds." />
+    <meta name="theme-color" content="#0b0c10" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ff7a1a' d='M8 1l6 3.5L8 8 2 4.500z'/%3E%3Cpath fill='%23a8430a' d='M2 4.500L8 8v7l-6-3.500z'/%3E%3Cpath fill='%23d95f0e' d='M14 4.500L8 8v7l6-3.500z'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="Voxel world. Click to fire, drag to look around."></canvas>
+    <div id="crosshair" hidden></div>
+    <div id="hud">
+      <header class="left">
+        <h1>Solaris Voxel</h1>
+        <nav id="worlds" aria-label="Worlds"></nav>
+      </header>
+
+      <aside class="right">
+        <dl id="stats">
+          <div><dt>FPS</dt><dd id="fps">–</dd></div>
+          <div><dt>Voxels</dt><dd id="voxels">–</dd></div>
+          <div><dt>Destroyed</dt><dd id="destroyed">0%</dd></div>
+          <div><dt>Traced at</dt><dd id="size">–</dd></div>
+        </dl>
+        <button id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel">Settings</button>
+        <div id="panel">
+          <label class="row" for="light"><span>Light</span><output id="light-name">Day</output></label>
+          <input id="light" type="range" min="0" max="1" step="0.005" />
+          <div class="row"><span id="camera-label">Camera</span>
+            <div class="segments" id="camera" role="group" aria-labelledby="camera-label">
+              <button type="button" data-value="orbit">Orbit</button>
+              <button type="button" data-value="fly">First person</button>
+            </div>
+          </div>
+          <div class="row"><span id="scale-label">Resolution</span>
+            <div class="segments" id="scale" role="group" aria-labelledby="scale-label">
+              <button type="button" data-value="auto">Auto</button>
+              <button type="button" data-value="100">100%</button>
+              <button type="button" data-value="75">75%</button>
+              <button type="button" data-value="50">50%</button>
+            </div>
+          </div>
+          <div class="buttons">
+            <button id="gravity" type="button" aria-pressed="false">Gravity <kbd>G</kbd></button>
+            <button id="mute" type="button" aria-pressed="false">Mute <kbd>M</kbd></button>
+            <button id="reset" type="button">Rebuild <kbd>R</kbd></button>
+            <button id="export" type="button">Save .vox</button>
+          </div>
+        </div>
+      </aside>
+
+      <footer>
+        <p id="hint"></p>
+        <div id="brush" hidden>
+          <div id="materials" role="group" aria-label="Material"></div>
+          <div class="brush-size">
+            <label for="radius">Radius <output id="radius-value">3</output></label>
+            <input id="radius" type="range" min="1" max="5" step="1" value="3" />
+            <div class="segments" id="shape" role="group" aria-label="Brush shape">
+              <button type="button" data-value="sphere">Sphere</button>
+              <button type="button" data-value="cube">Cube</button>
+            </div>
+          </div>
+        </div>
+        <button id="detonate" type="button" hidden>Detonate <span id="charges"></span> <kbd>E</kbd></button>
+        <div id="tools" role="group" aria-label="Tools"></div>
+      </footer>
+    </div>
+    <div id="notice" role="status">Compiling the ray tracer…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
