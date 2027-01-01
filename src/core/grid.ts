@@ -59,6 +59,8 @@ export class VoxelGrid {
   filled = 0;
   bricksDirty = true;
   lightDirty = true;
+  /** Told about every change of a voxel, after it was made. */
+  onWrite: ((i: number, old: number, material: number) => void) | null = null;
 
   private readonly brickCount = new Uint16Array(BX * BY * BZ);
   private readonly dirtySlices = new Uint8Array(SZ).fill(1);
@@ -100,6 +102,7 @@ export class VoxelGrid {
       for (let c = 0; c < 3; c++) this.cellEmit[cell + c]! += EMIT[material * 3 + c]! - EMIT[old * 3 + c]!;
       this.lightDirty = true;
     }
+    this.onWrite?.(i, old, material);
     return true;
   }
 

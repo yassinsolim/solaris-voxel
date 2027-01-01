@@ -129,6 +129,18 @@ footer {
 #materials button[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .brush-size { display: grid; grid-template-columns: 62px 84px auto; gap: 8px; align-items: center; }
 
+#drop {
+  position: fixed;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--hot);
+  border-radius: 10px;
+  background: rgb(14 15 19 / 0.6);
+  font-size: 22px;
+  pointer-events: none;
+}
+
 #notice {
   position: fixed;
   left: 50%;

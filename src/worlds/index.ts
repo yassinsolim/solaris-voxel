@@ -1,7 +1,9 @@
 import type { Vec3 } from '../core/raycast';
 import type { Anchor } from '../sim/structure';
+import { bridgeCanyon } from './bridge';
 import { citadel } from './citadel';
 import { neonAlley } from './neon';
+import { glassPlaza } from './plaza';
 import { skySanctuary } from './sanctuary';
 import { teardownYard } from './yard';
 
@@ -66,5 +68,27 @@ export const WORLDS: readonly World[] = [
     rain: false,
     orbit: { target: [64, 30, 64], yaw: 0.5, pitch: 0.16, distance: 132, sway: 0.5 },
     spawn: { eye: [64, 36.9, 100], yaw: 0, pitch: 0.1 },
+  },
+  {
+    id: 'bridge',
+    name: 'Suspension Bridge Canyon',
+    build: () => ({ data: bridgeCanyon(), anchors: [] }),
+    light: 0.36,
+    azimuth: 1.15,
+    ground: { color: [0.02, 0.1, 0.12], reflect: 1, water: true },
+    rain: false,
+    orbit: { target: [64, 27, 64], yaw: 0.42, pitch: 0.3, distance: 124, sway: 0.4 },
+    spawn: { eye: [8, 37.9, 62], yaw: -1.57, pitch: 0.05 },
+  },
+  {
+    id: 'plaza',
+    name: 'Glass Skyscraper Plaza',
+    build: () => ({ data: glassPlaza(), anchors: [] }),
+    light: 0.44,
+    azimuth: 1.1,
+    ground: { color: [0.1, 0.1, 0.11], reflect: 0, water: false },
+    rain: false,
+    orbit: { target: [64, 25, 62], yaw: 0.5, pitch: 0.3, distance: 136, sway: 0.5 },
+    spawn: { eye: [64, 7.9, 122], yaw: 0, pitch: 0.15 },
   },
 ];

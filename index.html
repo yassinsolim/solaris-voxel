@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Solaris Voxel</title>
-    <meta name="description" content="A destructible voxel sandbox, ray traced in the browser. Rockets, charges and a plasma cutter against four miniature worlds." />
+    <meta name="description" content="A destructible voxel sandbox, ray traced in the browser. Rockets, charges and a plasma cutter against six miniature worlds or your own .vox models." />
     <meta name="theme-color" content="#0b0c10" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ff7a1a' d='M8 1l6 3.5L8 8 2 4.500z'/%3E%3Cpath fill='%23a8430a' d='M2 4.500L8 8v7l-6-3.500z'/%3E%3Cpath fill='%23d95f0e' d='M14 4.500L8 8v7l6-3.500z'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/ui/style.css" />
@@ -47,7 +47,10 @@
             <button id="gravity" type="button" aria-pressed="false">Gravity <kbd>G</kbd></button>
             <button id="mute" type="button" aria-pressed="false">Mute <kbd>M</kbd></button>
             <button id="reset" type="button">Rebuild <kbd>R</kbd></button>
+            <button id="floating" type="button" aria-pressed="true" hidden>Islands float <kbd>F</kbd></button>
+            <button id="import" type="button">Open .vox</button>
             <button id="export" type="button">Save .vox</button>
+            <input id="file" type="file" accept=".vox" aria-label="MagicaVoxel file" hidden />
           </div>
         </div>
       </aside>
@@ -69,6 +72,7 @@
         <div id="tools" role="group" aria-label="Tools"></div>
       </footer>
     </div>
+    <div id="drop" hidden>Drop a .vox model to load it</div>
     <div id="notice" role="status">Compiling the ray tracer…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

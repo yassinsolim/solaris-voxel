@@ -2,7 +2,7 @@ import { Sound } from './audio/sound';
 import { OrbitCamera, rayThrough, viewFrom } from './camera';
 import { Controls } from './controls';
 import type { Vec3 } from './core/raycast';
-import { exportVox } from './export/vox';
+import { MAX_VOX_BYTES, VoxError, exportVox, importVox } from './export/vox';
 import { AutoScale, SCALES, type ScaleMode } from './renderer/autoScale';
 import { CubeBatch } from './renderer/cubes';
 import { environment } from './renderer/environment';
@@ -11,7 +11,8 @@ import { Player } from './sim/player';
 import { Sim, type SimEvent } from './sim/sim';
 import { TOOLS, Tools, type Aim } from './sim/tools';
 import { Hud, type CameraMode } from './ui/hud';
-import { WORLDS } from './worlds';
+import { WORLDS, type World } from './worlds';
+import { importedWorld } from './worlds/imported';
 
 const FOV = (62 * Math.PI) / 180;
 const LOOK_SPEED = 0.0022;
@@ -31,7 +32,7 @@ const sound = new Sound();
 const cubes = new CubeBatch();
 const auto = new AutoScale();
 
-let worldIndex = Math.max(0, WORLDS.findIndex((w) => w.id === location.hash.slice(1)));
+let world: World = WORLDS.find((w) => w.id === location.hash.slice(1)) ?? WORLDS[0]!;
 let light = 0;
 let mode: CameraMode = 'orbit';
 let scaleMode: ScaleMode = 'auto';
@@ -42,15 +43,17 @@ let trauma = 0;
 let view: View = viewFrom([0, 0, 0], 0, 0, 0, FOV);
 
 const hud = new Hud({
-  world: loadWorld,
+  world: (k) => loadWorld(WORLDS[k]!),
   tool: (t) => { tools.select(t); refresh(); },
   light: (v) => { light = v; refresh(); },
   camera: setCamera,
   scale: (m) => { scaleMode = m; auto.reset(); refresh(); },
   gravity: toggleGravity,
   mute: toggleMute,
-  reset: () => loadWorld(worldIndex, true),
+  reset: () => loadWorld(world, true),
   exportVox: saveVox,
+  importVox: (file) => void openVox(file),
+  floating: toggleFloating,
   detonate,
   material: (id) => { tools.material = id; refresh(); },
   radius: (r) => { tools.radius = r; refresh(); },
@@ -77,7 +80,8 @@ const controls = new Controls(canvas, {
     else if (code === 'KeyE') detonate();
     else if (code === 'KeyG') toggleGravity();
     else if (code === 'KeyM') toggleMute();
-    else if (code === 'KeyR') loadWorld(worldIndex, true);
+    else if (code === 'KeyR') loadWorld(world, true);
+    else if (code === 'KeyF') toggleFloating();
     else if (code === 'KeyC') setCamera(mode === 'orbit' ? 'fly' : 'orbit');
     else if (code === 'KeyH') hud.toggleVisible();
   },
@@ -85,16 +89,15 @@ const controls = new Controls(canvas, {
 
 function refresh(): void {
   hud.render({
-    world: worldIndex, tool: tools.current, light, camera: mode, locked: controls.locked, scale: scaleMode,
+    world: WORLDS.indexOf(world), tool: tools.current, light, camera: mode, locked: controls.locked, scale: scaleMode,
     gravity: player.gravity, muted: sound.muted, material: tools.material, radius: tools.radius, shape: tools.shape,
-    charges: sim.charges.length,
+    charges: sim.charges.length, floating: sim.canFloat ? sim.anchored : null,
   });
 }
 
 /** Builds a world from scratch. `keepView` leaves the camera and the light alone. */
-function loadWorld(k: number, keepView = false): void {
-  worldIndex = k;
-  const world = WORLDS[k]!;
+function loadWorld(next: World, keepView = false): void {
+  world = next;
   const { data, anchors } = world.build();
   tools.release();
   sim.load(data, anchors);
@@ -132,6 +135,13 @@ function toggleMute(): void {
   refresh();
 }
 
+/** Lets islands that float by design fall, or holds up what is left of them. */
+function toggleFloating(): void {
+  if (!sim.canFloat) return;
+  sim.setAnchored(!sim.anchored);
+  refresh();
+}
+
 function detonate(): void {
   if (sim.detonate() > 0) refresh();
 }
@@ -140,9 +150,20 @@ function saveVox(): void {
   const url = URL.createObjectURL(new Blob([exportVox(sim.grid.data)], { type: 'application/octet-stream' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `solaris-${WORLDS[worldIndex]!.id}.vox`;
+  a.download = `solaris-${world.id}.vox`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+async function openVox(file: File): Promise<void> {
+  try {
+    if (file.size > MAX_VOX_BYTES) throw new VoxError('That file is too big. The limit is 16 MB.');
+    loadWorld(importedWorld(importVox(new Uint8Array(await file.arrayBuffer())), file.name));
+    hud.notice(null);
+  } catch (error) {
+    if (!(error instanceof VoxError)) throw error;
+    hud.warn(error.message);
+  }
 }
 
 const along = (o: Vec3, d: Vec3, t: number): Vec3 => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
@@ -166,7 +187,7 @@ function moveCamera(dt: number): void {
     orbit.pan(right * k, forward * k, controls.axis('ShiftLeft', 'Space') * k);
     if (idle) {
       drift += dt * 0.12;
-      orbit.yaw = WORLDS[worldIndex]!.orbit.yaw + Math.sin(drift) * WORLDS[worldIndex]!.orbit.sway;
+      orbit.yaw = world.orbit.yaw + Math.sin(drift) * world.orbit.sway;
     }
   }
   trauma = Math.max(0, trauma - dt * 1.5);
@@ -189,7 +210,7 @@ function react(events: readonly SimEvent[]): void {
 }
 
 async function main(): Promise<void> {
-  loadWorld(worldIndex);
+  loadWorld(world);
   let renderer = await Renderer.create(canvas);
   hud.notice(null);
   // For the browser console and the benchmark in the README.
@@ -222,7 +243,6 @@ async function main(): Promise<void> {
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
 
     moveCamera(dt);
-    const world = WORLDS[worldIndex]!;
     sim.sun = environment(light, world.azimuth).lightDir;
     const aiming = aim();
     const blocked = mode === 'fly' ? (x: number, y: number, z: number) => player.overlaps(x, y, z) : undefined;
@@ -242,7 +262,7 @@ async function main(): Promise<void> {
     renderer.sync(sim.grid, LIGHT_BUDGET_MS);
     cubes.fill(sim, now / 1000);
     renderer.draw({
-      view, world, light, time: now / 1000, flashes: sim.flashes, cubes, brush: brushPreview(aiming),
+      view, world, light, time: now / 1000, flashes: sim.lights, cubes, brush: brushPreview(aiming),
       eyeMaterial: sim.grid.get(Math.floor(view.eye[0]), Math.floor(view.eye[1]), Math.floor(view.eye[2])),
     });
 

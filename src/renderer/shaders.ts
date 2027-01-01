@@ -65,6 +65,7 @@ ${LIGHTS}
 
 const uint GLASS = 7u;
 const uint WATER = 8u;
+const uint FIRE = 28u;
 const uint GROUND = 31u;
 const uint CLEAR = (1u << GLASS) | (1u << WATER);
 /** Absorption of water per voxel. */
@@ -441,6 +442,13 @@ void main() {
         vec3 tint = f0 > .5 ? uMat[m].rgb : vec3(1);
         float f = isWater ? .05 + .95 * fresnel : f0 + (1. - f0) * fresnel * (f0 > 0. ? .8 : 0.);
         f = submerged && isGround ? 0. : max(f, wet * (.07 + .8 * fresnel));
+        if (m == FIRE) {
+          // Tongues of flame run up the sides and boil on top, each voxel in its own time.
+          float seed = hash(vec3(hit.cell)) * 17.;
+          float flame = vnoise(vec2(g.x * 2.3 + seed, g.y * 1.7 - uTime * 5.)) * .65 + vnoise(vec2(g.x * 5.1, g.y * 3.9 - uTime * 9. + seed)) * .35;
+          albedo = mix(vec3(.75, .07, .01), vec3(1., .62, .13), smoothstep(.25, .75, flame));
+          emission *= .35 + 1.5 * flame;
+        }
         vec3 lit = albedo * light;
         if (emission > 0.) lit += albedo * emission * (1. - .25 * bevel);
         if (isWater && isGround) {
