@@ -1,30 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { VOLUME, index, xOf, yOf, zOf } from '../core/grid';
+import { VOLUME, xOf, yOf, zOf } from '../core/grid';
 import { M } from '../core/materials';
 import type { Vec3 } from '../core/raycast';
 import { Player } from '../sim/player';
-import { Sim } from '../sim/sim';
+import type { Sim } from '../sim/sim';
 import { Tools, type Aim } from '../sim/tools';
-
-type Box = [number, number, number, number, number, number, number];
-
-function simWith(...boxes: Box[]): Sim {
-  const data = new Uint8Array(VOLUME);
-  for (const [x0, y0, z0, x1, y1, z1, m] of boxes)
-    for (let z = z0; z <= z1; z++)
-      for (let y = y0; y <= y1; y++)
-        for (let x = x0; x <= x1; x++) data[index(x, y, z)] = m;
-  const sim = new Sim(3);
-  sim.load(data);
-  return sim;
-}
-
-const count = (sim: Sim, m: number): number => sim.grid.data.reduce((n, v) => n + (v === m ? 1 : 0), 0);
-function settle(sim: Sim): void {
-  for (let k = 0; k < 900 && sim.busy; k++) sim.step(1 / 60);
-  expect(sim.busy).toBe(false);
-}
-const FLOOR: Box = [0, 0, 0, 127, 11, 127, M.CONCRETE];
+import { FLOOR, count, settle, simWith, type Box } from './helpers';
 
 describe('blasts', () => {
   it('carves a ragged crater with a scorched rim and nothing beyond it', () => {

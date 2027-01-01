@@ -2,6 +2,8 @@ import { M, MATERIALS, SCORCHES } from '../core/materials';
 import { SLICE, SX, SY, SZ, UP, VoxelGrid, groundHeight, inBounds, index, xOf, yOf, zOf } from '../core/grid';
 import { raycast, type RayHit, type Vec3 } from '../core/raycast';
 import { noise3, seeded, type Random } from '../core/random';
+import { Fire, type FireEvents } from './fire';
+import { Fluid } from './fluid';
 import { Particles } from './particles';
 import { Structure, type Anchor, type StructureEvents } from './structure';
 
@@ -61,6 +63,8 @@ const DEBRIS_PER_BLAST = 90;
 const LASER_RADIUS = 1.6;
 const MOLTEN_SECONDS = 3.2;
 const SUPPORT_CHECK_SECONDS = 0.09;
+/** Water and loose rubble move one cell each of these. */
+const FLOW_SECONDS = 1 / 45;
 const MAX_STEP = 1 / 60;
 
 const SMOKE = [0.16, 0.15, 0.14] as const;
@@ -70,7 +74,9 @@ const FIRE = [1, 0.36, 0.07] as const;
 export class Sim {
   readonly grid = new VoxelGrid();
   readonly particles: Particles;
-  readonly structure = new Structure();
+  readonly structure: Structure;
+  readonly fluid: Fluid;
+  readonly fire: Fire;
   readonly rockets: Rocket[] = [];
   readonly charges: Charge[] = [];
   readonly flashes: Flash[] = [];
@@ -82,11 +88,15 @@ export class Sim {
   /** Drained by the main loop for sound and camera shake. */
   events: SimEvent[] = [];
 
+  /** Whether the world's anchors hold. */
+  anchored = true;
+
   private anchors: readonly Anchor[] = [];
   private readonly fuses: Fuse[] = [];
   /** Molten voxels in the order they cool. */
   private molten: { i: number; at: number }[] = [];
   private time = 0;
+  private flowDebt = 0;
   private supportCheckAt = Infinity;
   private readonly random: Random;
 
@@ -101,41 +111,61 @@ export class Sim {
       );
     },
     onBarrelImpact: (i) => this.igniteBarrel(i, 0),
-    onLand: (body, speed) => {
+    onImpact: (body, speed) => {
       let x = 0, y = 0, z = 0;
-      for (let k = 0; k < body.count; k++) {
+      const n = body.count;
+      for (let k = 0; k < n; k++) {
         const i = body.cells[k]!;
         x += xOf(i); y += yOf(i); z += zOf(i);
-        if (this.grid.data[i] === M.MOLTEN) this.molten.push({ i, at: this.time + MOLTEN_SECONDS });
       }
-      const n = body.count;
-      if (n === 0) return;
       const size = Math.cbrt(n) * Math.min(1, speed / 20);
-      this.events.push({ type: 'land', x: x / n, y: y / n, z: z / n, size });
-      const puffs = Math.min(24, Math.ceil(size * 1.5));
+      // The pieces of a broken body land within moments of each other, and its own impact stands for all of them.
+      if (!body.fragment) this.events.push({ type: 'land', x: x / n, y: y / n, z: z / n, size });
+      const puffs = body.fragment ? 2 : Math.min(24, Math.ceil(size * 1.5));
       for (let k = 0; k < puffs; k++) {
         const i = body.cells[Math.floor(this.random() * Math.min(n, 400))]!;
         this.dust(xOf(i), yOf(i), zOf(i), 1.2 + this.random() * 1.8);
       }
     },
+    onRest: (i) => this.keepHot(i),
+  };
+
+  private readonly fireEvents: FireEvents = {
+    onSteam: (i) => {
+      if (this.random() < 0.3) this.smoke(i, [0.5, 0.52, 0.55], 0);
+    },
+    onBarrel: (i) => this.igniteBarrel(i, 0.05 + this.random() * 0.2),
+    onEmber: (i) => this.smoke(i, this.random() < 0.5 ? FIRE : SMOKE, 3),
   };
 
   constructor(seed = 1) {
     this.random = seeded(seed);
     this.particles = new Particles(this.random);
+    this.structure = new Structure(this.random);
+    this.fluid = new Fluid(this.structure.owner);
+    this.fire = new Fire(this.random);
+    this.grid.onWrite = (i, old, material) => {
+      if (material === M.AIR && this.structure.vacate(i, old)) this.scheduleSupportCheck();
+      this.fluid.changed(this.grid, i, old, material);
+      if (material === M.WATER) this.fire.douse(this.grid, i, this.fireEvents);
+    };
   }
 
   load(data: Uint8Array, anchors: readonly Anchor[] = []): void {
     this.grid.load(data);
     this.anchors = anchors;
     this.initialVoxels = this.grid.filled;
+    this.anchored = true;
     this.structure.reset();
+    this.fluid.load(data);
+    this.fire.clear();
     this.particles.clear();
     this.rockets.length = 0;
     this.charges.length = 0;
     this.flashes.length = 0;
     this.fuses.length = 0;
     this.molten = [];
+    for (let i = 0; i < data.length; i++) this.keepHot(i);
     this.beam = null;
     this.events = [];
     this.supportCheckAt = Infinity;
@@ -149,8 +179,26 @@ export class Sim {
   /** True while anything in the world is still changing by itself. */
   get busy(): boolean {
     return (
-      this.rockets.length > 0 || this.fuses.length > 0 || this.structure.bodies.length > 0 || this.supportCheckAt < Infinity
+      this.rockets.length > 0 || this.fuses.length > 0 || this.structure.bodies.length > 0 ||
+      this.structure.rubble.count > 0 || this.fluid.active > 0 || this.fire.burning > 0 || this.supportCheckAt < Infinity
     );
+  }
+
+  /** Point lights to draw: blasts, and the biggest fires. */
+  get lights(): readonly Flash[] {
+    return this.fire.lights.length === 0 ? this.flashes : [...this.flashes, ...this.fire.lights];
+  }
+
+  /** Whether the world has anything that floats by design. */
+  get canFloat(): boolean {
+    return this.anchors.length > 0;
+  }
+
+  /** Turns the world's anchors on or off. Without them, what floats by design falls. */
+  setAnchored(on: boolean): void {
+    this.anchored = on;
+    this.structure.disturbAll();
+    this.scheduleSupportCheck();
   }
 
   /** Distance along the ray to whatever it lands on, for aiming. */
@@ -197,7 +245,8 @@ export class Sim {
       const m = this.grid.data[i]!;
       if (m === 0 || m === M.WATER) return;
       if (m === M.BARREL) this.igniteBarrel(i, 0.05);
-      else if (d <= LASER_RADIUS) this.remove(i);
+      else if (d <= LASER_RADIUS) this.grid.setIndex(i, M.AIR);
+      else if (m === M.WOOD) this.fire.ignite(this.grid, i);
       else if (SCORCHES[m] !== 0) this.melt(i);
     });
     if (this.random() < 0.5) {
@@ -238,7 +287,7 @@ export class Sim {
     this.brushCells(center, radius, shape, (i) => {
       const m = this.grid.data[i]!;
       if (m === 0) return;
-      this.remove(i);
+      this.grid.setIndex(i, M.AIR);
       removed++;
       if (removed % 9 === 1) {
         const r = (): number => (this.random() - 0.5) * 7;
@@ -277,7 +326,11 @@ export class Sim {
             if (k < DEBRIS_PER_BLAST) { thrown[k * 2] = i; thrown[k * 2 + 1] = m; }
           }
         }
-        this.remove(i);
+        grid.setIndex(i, M.AIR);
+      } else if (m === M.WOOD && d < crater + 3) {
+        const roll = random();
+        if (roll < 0.55) this.fire.ignite(grid, i);
+        else if (roll < 0.75) grid.setIndex(i, M.CHARCOAL);
       } else if (d < crater + 1.9 && SCORCHES[m] !== 0) {
         const roll = random();
         if (roll < 0.14) this.melt(i);
@@ -313,13 +366,13 @@ export class Sim {
     const { grid } = this;
     if (grid.data[i] !== M.BARREL) return;
     const cells = [i];
-    this.remove(i);
+    grid.setIndex(i, M.AIR);
     for (let head = 0; head < cells.length && cells.length < 160; head++) {
       const c = cells[head]!;
       const x = xOf(c), y = yOf(c), z = zOf(c);
       const visit = (j: number, inside: boolean): void => {
         if (!inside || grid.data[j] !== M.BARREL) return;
-        this.remove(j);
+        grid.setIndex(j, M.AIR);
         cells.push(j);
       };
       visit(c - 1, x > 0);
@@ -387,9 +440,16 @@ export class Sim {
 
     if (this.time >= this.supportCheckAt) {
       this.supportCheckAt = Infinity;
-      this.structure.release(this.grid, this.anchors, this.structureEvents);
+      this.structure.release(this.grid, this.anchored ? this.anchors : [], this.structureEvents);
     }
     if (this.structure.step(this.grid, dt, this.structureEvents)) this.scheduleSupportCheck();
+    this.flowDebt += dt;
+    while (this.flowDebt >= FLOW_SECONDS) {
+      this.flowDebt -= FLOW_SECONDS;
+      this.structure.rubble.step(this.grid, this.random, this.structureEvents.onRest);
+      this.fluid.step(this.grid, this.random);
+    }
+    this.fire.step(this.grid, dt, this.fireEvents);
 
     for (let k = this.flashes.length - 1; k >= 0; k--) {
       const f = this.flashes[k]!;
@@ -442,9 +502,18 @@ export class Sim {
     return null;
   }
 
-  private remove(i: number): void {
-    this.grid.setIndex(i, 0);
-    this.scheduleSupportCheck();
+  /** Gives a glowing voxel the timer that ends it. */
+  private keepHot(i: number): void {
+    const m = this.grid.data[i];
+    if (m === M.FIRE) this.fire.adopt(i);
+    else if (m === M.MOLTEN) this.molten.push({ i, at: this.time + MOLTEN_SECONDS });
+  }
+
+  private smoke(i: number, color: readonly [number, number, number], glow: number): void {
+    const r = (): number => (this.random() - 0.5) * 2;
+    this.particles.puff(xOf(i) + 0.5, yOf(i) + 1, zOf(i) + 0.5, {
+      size: 0.5 + this.random() * 0.7, life: 0.8 + this.random(), color, glow, lift: 5, velocity: [r(), 3 + r(), r()],
+    });
   }
 
   private melt(i: number): void {

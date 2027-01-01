@@ -151,6 +151,7 @@ function tower(b: Builder, t: Tower): void {
     b.box(x0 + 3, top + 1, z0 + 3, x0 + 3, top + 3, z0 + 3, M.STEEL);
     b.box(x0 + 7, top + 1, z0 + 7, x0 + 7, top + 3, z0 + 7, M.STEEL);
     b.cylinder(x0 + 5, z0 + 5, 3, top + 4, top + 8, M.WOOD);
+    b.cylinder(x0 + 5, z0 + 5, 2, top + 5, top + 8, M.WATER);
     b.box(x1 - 3, top + 1, z1 - 3, x1 - 3, 62, z1 - 3, M.STEEL);
     b.set(x1 - 3, 63, z1 - 3, M.NEON_MAGENTA);
   }

@@ -29,6 +29,7 @@ export const M = {
   PANEL: 25,
   BLOSSOM: 26,
   PAINT_RED: 27,
+  FIRE: 28,
 } as const;
 
 export type MaterialId = (typeof M)[keyof typeof M];
@@ -87,6 +88,7 @@ export const MATERIALS: readonly Material[] = [
   mat('Dark Panel', [0.045, 0.05, 0.07], { pattern: Pattern.PANELS, f0: 0.05, variation: 0.1 }),
   mat('Blossom', [0.72, 0.24, 0.36], { pattern: Pattern.LEAVES, variation: 0.35, blast: 1.2 }),
   mat('Red Paint', [0.43, 0.075, 0.04], { pattern: Pattern.RIBBED, variation: 0.08, blast: 0.85 }),
+  mat('Fire', [1.0, 0.3, 0.035], { emission: 2.6, variation: 0.25, blast: 1.15 }),
 ];
 
 /** What the builder brush offers, in palette order. */

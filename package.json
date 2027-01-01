@@ -1,6 +1,6 @@
 {
   "name": "solaris-voxel",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Destructible voxel sandbox, ray traced in the browser with WebGL2.",
   "type": "module",

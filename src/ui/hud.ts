@@ -16,6 +16,8 @@ export interface HudActions {
   mute(): void;
   reset(): void;
   exportVox(): void;
+  importVox(file: File): void;
+  floating(): void;
   detonate(): void;
   material(id: MaterialId): void;
   radius(value: number): void;
@@ -24,6 +26,7 @@ export interface HudActions {
 
 /** What the controls show; the HUD never keeps state of its own. */
 export interface HudState {
+  /** Index of the built-in world, or -1 for one from a file. */
   world: number;
   tool: Tool;
   light: number;
@@ -36,6 +39,8 @@ export interface HudState {
   radius: number;
   shape: BrushShape;
   charges: number;
+  /** Whether islands hold in the air; null where nothing floats. */
+  floating: boolean | null;
 }
 
 const TOOL_LABELS: Record<Tool, { name: string; icon: string }> = {
@@ -90,6 +95,16 @@ export class Hud {
     byId('mute').addEventListener('click', actions.mute);
     byId('reset').addEventListener('click', actions.reset);
     byId('export').addEventListener('click', actions.exportVox);
+    byId('floating').addEventListener('click', actions.floating);
+    const picker = byId<HTMLInputElement>('file');
+    byId('import').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const file = picker.files?.[0];
+      // Cleared, so that picking the same file again counts as a change.
+      picker.value = '';
+      if (file !== undefined) actions.importVox(file);
+    });
+    acceptDrops(actions.importVox);
     byId('detonate').addEventListener('click', actions.detonate);
 
     const toggle = byId('panel-toggle');
@@ -114,6 +129,8 @@ export class Hud {
     pressSegment('shape', s.shape);
     byId('gravity').setAttribute('aria-pressed', String(s.gravity));
     byId('mute').setAttribute('aria-pressed', String(s.muted));
+    byId('floating').hidden = s.floating === null;
+    byId('floating').setAttribute('aria-pressed', String(s.floating === true));
     byId('brush').hidden = s.tool !== 'build' && s.tool !== 'chisel';
     byId('materials').hidden = s.tool !== 'build';
     byId('detonate').hidden = s.charges === 0;
@@ -135,9 +152,36 @@ export class Hud {
     byId('notice').textContent = text ?? '';
   }
 
+  /** A notice that goes away by itself. */
+  warn(text: string): void {
+    this.notice(text);
+    setTimeout(() => {
+      if (byId('notice').textContent === text) this.notice(null);
+    }, 6000);
+  }
+
   toggleVisible(): void {
     byId('hud').hidden = !byId('hud').hidden;
   }
+}
+
+/** Takes a file dropped anywhere on the page. */
+function acceptDrops(open: (file: File) => void): void {
+  const target = byId('drop');
+  addEventListener('dragover', (e) => {
+    if (e.dataTransfer?.types.includes('Files') !== true) return;
+    e.preventDefault();
+    target.hidden = false;
+  });
+  // No related target: the pointer has left the window, not just crossed from one element to the next.
+  addEventListener('dragleave', (e) => { if (e.relatedTarget === null) target.hidden = true; });
+  addEventListener('drop', (e) => {
+    target.hidden = true;
+    const file = e.dataTransfer?.files[0];
+    if (file === undefined) return;
+    e.preventDefault();
+    open(file);
+  });
 }
 
 function hint(s: HudState): string {
