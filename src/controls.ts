@@ -41,6 +41,7 @@ export class Controls {
   private press: Press | null = null;
   private readonly touches = new Map<number, { x: number; y: number }>();
   private clicks = 0;
+  private clickDown = false;
   private lockedTrigger = false;
 
   constructor(canvas: HTMLCanvasElement, handlers: ControlHandlers) {
@@ -68,8 +69,14 @@ export class Controls {
 
   /** The trigger for this frame. A click that came and went between frames still counts once. */
   takeTrigger(): boolean {
+    if (this.clickDown) {
+      // Let go for one frame, or a second click right behind would look like the same long press.
+      this.clickDown = false;
+      return false;
+    }
     if (this.clicks > 0) {
       this.clicks--;
+      this.clickDown = true;
       return true;
     }
     return this.lockedTrigger || this.press?.firing === true;
