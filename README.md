@@ -6,13 +6,14 @@ A destructible voxel sandbox, ray traced in the browser with WebGL2.
 
 ![Neon Rain Alley at night](docs/neon.webp)
 
-Four small worlds of 128×64×128 voxels, five tools to take them apart. Everything on screen and in the speakers is made
+Six small worlds of 128×64×128 voxels, or a `.vox` model of your own, and five tools to take them apart. Everything on screen and in the speakers is made
 by code: there are no models, textures or sound files, and no runtime dependencies.
 
 | | |
 |---|---|
 | ![Mediterranean Citadel](docs/citadel.webp) | ![Industrial Teardown Yard after a blast](docs/yard.webp) |
 | ![Floating Sky Sanctuary](docs/sanctuary.webp) | ![Citadel at night](docs/citadel-night.webp) |
+| ![The suspension bridge falling into its canyon](docs/bridge.webp) | ![Water running down the glass skyscraper](docs/plaza.webp) |
 
 ## Controls
 
@@ -25,7 +26,7 @@ by code: there are no models, textures or sound files, and no runtime dependenci
 | `WASD`, `Space`, `Shift` | move the camera | move, up or jump, down or sprint |
 
 `1`-`5` pick a tool, `E` detonates, `C` changes the camera, `G` turns gravity on for walking, `R` rebuilds the world,
-`M` mutes, `H` hides the interface. Touch works too: drag, pinch and tap.
+`F` lets the islands of the Sky Sanctuary fall or float, `M` mutes, `H` hides the interface. Touch works too: drag, pinch and tap.
 
 1. **Rocket** leaves a crater, sets off fuel barrels and scorches the edge.
 2. **C4** sticks to any surface and goes off when you say so.
@@ -33,7 +34,13 @@ by code: there are no models, textures or sound files, and no runtime dependenci
 4. **Build** places spheres or cubes of twelve materials.
 5. **Chisel** removes voxels without a blast.
 
-Whatever an explosion cuts loose falls. **Save .vox** downloads the world as it stands for MagicaVoxel.
+Whatever loses its last connection to the ground falls and breaks up: blow both towers of the bridge, or the columns and
+core of the skyscraper. Water runs out of broken tanks and fountains. Blasts and the cutter set wood on fire, and water
+puts it out.
+
+**Save .vox** downloads the world as it stands for MagicaVoxel. **Open .vox**, or dropping a file on the page, loads one.
+The file must hold a single model of at most 128×128×64 voxels and 16 MB. Colours saved from here come back as the same
+materials; any other colour becomes the nearest plain one. Files stay in the browser.
 
 ## How it works
 
@@ -45,15 +52,20 @@ Whatever an explosion cuts loose falls. **Save .vox** downloads the world as it 
   32×16×32 light volume that is computed on the CPU with occlusion, a few emitters per frame, so the glow catches up
   shortly after a change (`src/renderer/lightVolume.ts`).
 - **Changes.** An edit marks the z slices it touches, and only those are uploaded.
-- **Collapse.** After a blast, a flood fill from the ground finds detached pieces. They drop as whole bodies, without
-  rotation, and crush or break on landing (`src/sim/structure.ts`).
+- **Collapse.** A flood fill from the voxels next to a change looks for the ground (`y = 0`) or for an anchor that holds
+  up a floating island. Pieces that reach neither drop as whole bodies, without rotation. A hard landing splits them
+  into fragments, then into debris and loose rubble (`src/sim/structure.ts`, `src/sim/rubble.ts`).
+- **Water.** A cellular automaton moves whole voxels down, or sideways towards a drop within six voxels. Only cells next
+  to a change are looked at, and a step stops after 768 cells or 0.7 ms (`src/sim/fluid.ts`).
+- **Fire.** Burning voxels spread over exposed wood, light the scene with up to four flickering lights, and leave
+  charcoal (`src/sim/fire.ts`).
 - **Debris.** Up to 512 chunks bounce off the voxels. They are instanced cubes, so they do not appear in reflections
   or cast shadows.
 
 ## Performance
 
 GPU time per frame for all passes, at 1600×900 and 100% resolution on an RTX 5080 (Chromium, timer queries, each
-world's opening view):
+world's opening view), measured before the bridge and the plaza were added:
 
 | Neon | Citadel | Yard | Sanctuary |
 |---|---|---|---|
